@@ -1,0 +1,1213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FPV SVO</title>
+<style>
+  :root {
+    --bg: #101a14;
+    --panel: rgba(20, 32, 24, .82);
+    --text: #f1f5f0;
+    --accent: #ffb703;
+    --accent-text: #1b2a1f;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); }
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--text);
+    font-family: "Trebuchet MS", Verdana, sans-serif;
+  }
+  #bg { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; }
+  .screen {
+    display: none; flex-direction: column; align-items: center; gap: 16px;
+    width: min(340px, 90vw); padding: 28px 24px;
+    background: rgba(10, 18, 12, .55);
+    border-radius: 16px; backdrop-filter: blur(3px);
+    position: relative; z-index: 1;
+  }
+  .screen.active { display: flex; }
+  h1 { font-size: 2.6rem; margin: 0 0 16px; letter-spacing: 1px; text-shadow: 0 3px 12px #000; text-align: center; }
+  button {
+    width: 100%; padding: 16px; font-size: 1.25rem; font-family: inherit;
+    border: 0; border-radius: 10px; cursor: pointer;
+    background: var(--panel); color: var(--text);
+    transition: transform .1s, background .2s;
+  }
+  button:hover, button:focus-visible { background: var(--accent); color: var(--accent-text); transform: scale(1.04); outline: none; }
+  label { display: flex; justify-content: space-between; width: 100%; font-size: 1.1rem; }
+  #units, #settings { width: min(460px, 94vw); }
+  .stab { padding: 12px 6px; font-size: 1rem; border-radius: 10px 10px 0 0; }
+  .stab.active { background: var(--accent); color: var(--accent-text); }
+  .spanel { display: none; flex-direction: column; gap: 10px; width: 100%; }
+  .spanel.active { display: flex; }
+  #gameLayer { position: fixed; inset: 0; z-index: 5; display: none; touch-action: none; cursor: none; }
+  #gameLayer button { cursor: pointer; }
+  #gc { width: 100%; height: 100%; display: block; }
+  #hud { position: absolute; left: 12px; top: 12px; line-height: 1.6; text-shadow: 0 2px 6px #000; pointer-events: none; }
+  #btn-exit { position: absolute; top: 12px; right: 12px; width: auto; padding: 8px 16px; font-size: 1rem; }
+  .stick { display: none; position: absolute; bottom: 24px; width: 140px; height: 140px; border-radius: 50%; background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); touch-action: none; }
+  #stickL { left: 24px; } #stickR { right: 24px; }
+  .mobile .stick { display: block; }
+  #btn-drop { display: none; position: absolute; right: 24px; bottom: 190px; width: 96px; padding: 14px 0; font-size: 1rem; }
+  .mobile.uav #btn-drop { display: block; }
+  #btn-fire { display: none; position: absolute; right: 30px; bottom: 60px; width: 120px; height: 120px; border-radius: 50%; padding: 0; font-size: 1.2rem; background: rgba(200,40,40,.7); }
+  .mobile.m2 #btn-fire { display: block; }
+  #btn-run { display: none; position: absolute; right: 30px; bottom: 200px; width: 100px; height: 60px; padding: 0; font-size: 1.1rem; }
+  .mobile.rifle #btn-run { display: block; }
+  .mobile.m2 #stickR { display: none; }
+  #waveMsg { position: absolute; top: 18%; left: 50%; transform: translateX(-50%); width: min(560px,92vw); text-align: center; font-size: 2.6rem; font-weight: bold; text-shadow: 0 3px 12px #000; pointer-events: none; opacity: 0; transition: opacity .6s; }
+  #crashMsg { position: absolute; top: 6%; left: 50%; transform: translateX(-50%); font-size: 2rem; font-weight: bold; color: #ff6b5a; text-shadow: 0 3px 12px #000; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  #waveMsg small { display: block; font-size: 1rem; font-weight: normal; line-height: 1.5; margin-top: 10px; }
+  .knob { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: rgba(255,255,255,.5); pointer-events: none; }
+  #endBox { display: none; position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); flex-direction: column; gap: 12px; width: min(340px,90vw); padding: 28px 24px; background: rgba(0,0,0,.75); border-radius: 16px; text-align: center; }
+  .tabs { display: flex; gap: 8px; width: 100%; }
+  .tab { padding: 12px 6px; font-size: 1rem; border-radius: 10px 10px 0 0; }
+  .tab.active { background: var(--accent); color: var(--accent-text); }
+  .tab-panel { display: none; flex-direction: column; gap: 10px; width: 100%; }
+  .tab-panel.active { display: flex; }
+  .unit {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 12px 14px; border-radius: 10px; text-align: left; font-size: 1rem;
+    border: 2px solid transparent;
+  }
+  .unit small { display: block; opacity: .75; margin-top: 4px; font-size: .85rem; }
+  .unit.selected { border-color: var(--accent); }
+  .unit.selected::after { content: "Выбрано"; color: var(--accent); font-size: .9rem; white-space: nowrap; }
+  .unit:hover.selected::after, .unit:focus-visible.selected::after { color: var(--accent-text); }
+  #game-area { text-align: center; }
+  #game-area p { font-size: 1.2rem; }
+  @media (prefers-reduced-motion: reduce) { #bg { display: none; } }
+</style>
+</head>
+<body>
+
+<canvas id="bg"></canvas>
+
+<!-- Главное меню -->
+<div class="screen active" id="menu">
+  <h1>FPV SVO</h1>
+  <button id="btn-play">Играть</button>
+  <button id="btn-units">Выбрать БПЛА</button>
+  <button id="btn-settings">Настройки</button>
+</div>
+
+<!-- Выбор режима -->
+<div class="screen" id="modes">
+  <h1>Режим игры</h1>
+  <button id="btn-mode1">Режим 1: Дроны<br><small>Взрывай технику и солдат</small></button>
+  <button id="btn-mode2">Режим 2: Солдат<br><small>Отстреливайся от дронов волнами</small></button>
+  <button id="btn-back-modes">Назад</button>
+</div>
+
+<!-- Режим 2: выбор оружия -->
+<div class="screen" id="modes2">
+  <h1>Чем стрелять?</h1>
+  <button id="btn-pvo">ПВО<br><small>Зенитная установка: захват цели и ракета</small></button>
+  <button id="btn-rifle">С оружия<br><small>Стрелок с автоматом, можно ходить</small></button>
+  <button id="btn-back-modes2">Назад</button>
+</div>
+
+<!-- Выбор БПЛА -->
+<div class="screen" id="units">
+  <h1>Выбор БПЛА</h1>
+  <p style="margin:-8px 0 0">Играете за ту вкладку, которая открыта</p>
+  <div class="tabs" role="tablist">
+    <button class="tab active" data-tab="fpv" role="tab">ФПВ дрон</button>
+    <button class="tab" data-tab="uav" role="tab">БПЛА</button>
+    <button class="tab" data-tab="rocket" role="tab">Ракеты</button>
+  </div>
+  <div class="tab-panel active" id="tab-fpv" data-group="fpv"></div>
+  <div class="tab-panel" id="tab-uav" data-group="uav"></div>
+  <div class="tab-panel" id="tab-rocket" data-group="rocket"></div>
+  <button id="btn-back-units">Назад</button>
+</div>
+
+<!-- Настройки -->
+<div class="screen" id="settings">
+  <h1>Настройки</h1>
+  <div class="tabs">
+    <button class="stab active" data-t="general">Общие</button>
+    <button class="stab" data-t="controls">Управление</button>
+  </div>
+  <div class="spanel active" id="s-general">
+    <label>Звук <input type="checkbox" id="sound" checked></label>
+    <label>Громкость <input type="range" id="volume" min="0" max="100" value="50"></label>
+  </div>
+  <div class="spanel" id="s-controls">
+    <button class="unit" data-mode="pc"><span>ПК: клавиатура</span></button>
+    <button class="unit" data-mode="mouse"><span>ПК: мышь (БПЛА и ракеты)</span></button>
+    <button class="unit" data-mode="kbm"><span>ПК: клавиатура + мышь (поворот экраном)</span></button>
+    <button class="unit" data-mode="mobile"><span>Телефон (джойстики)</span></button>
+    <p id="ctlInfo" style="margin:4px 0 0;line-height:1.5"></p>
+  </div>
+  <button id="btn-back-settings">Назад</button>
+</div>
+
+<!-- Игра -->
+<div id="gameLayer">
+  <canvas id="gc"></canvas>
+  <div id="hud"></div>
+  <button id="btn-exit">Меню</button>
+  <div class="stick" id="stickL"><div class="knob"></div></div>
+  <div class="stick" id="stickR"><div class="knob"></div></div>
+  <button id="btn-drop">Сброс</button>
+  <button id="btn-fire">Огонь</button>
+  <button id="btn-run">Бег</button>
+  <div id="waveMsg"></div>
+  <div id="crashMsg"></div>
+  <div id="endBox"><h1 id="endTitle"></h1><button id="btn-again">Заново</button><button id="btn-end-menu">В меню</button></div>
+</div>
+
+<script>
+  /* ---------- Меню ---------- */
+  const screens = document.querySelectorAll('.screen');
+  function show(id) { screens.forEach(s => s.classList.toggle('active', s.id === id)); }
+  document.getElementById('btn-play').onclick = () => show('modes');
+  document.getElementById('btn-settings').onclick = () => show('settings');
+  document.getElementById('btn-back-settings').onclick = () => show('menu');
+  document.getElementById('btn-units').onclick = () => show('units');
+  document.getElementById('btn-back-units').onclick = () => show('menu');
+
+  /* ---------- Выбор БПЛА (вымышленные модели, меняйте под свою игру) ---------- */
+  const catalog = {
+    fpv: [
+      { name: 'Оса', info: 'Скорость: высокая · Прочность: низкая' },
+      { name: 'Шершень', info: 'Скорость: средняя · Прочность: средняя' },
+      { name: 'Жук', info: 'Скорость: низкая · Прочность: высокая' },
+      { name: 'КВН', info: 'Скорость: высокая · Без помех в видео' },
+    ],
+    uav: [
+      { name: 'Ястреб', info: 'Дальность: средняя · Время полёта: 2 ч' },
+      { name: 'Орлан', info: 'Дальность: большая · Время полёта: 5 ч' },
+      { name: 'Сокол', info: 'Дальность: малая · Время полёта: 1 ч' },
+    ],
+    rocket: [
+      { name: 'Стрела', info: 'Урон: низкий · Скорость: высокая' },
+      { name: 'Молот', info: 'Урон: средний · Скорость: средняя' },
+      { name: 'Гром', info: 'Урон: высокий · Скорость: низкая' },
+    ],
+  };
+  const selected = { fpv: 0, uav: 0, rocket: 0 };
+
+  function renderUnits() {
+    document.querySelectorAll('.tab-panel').forEach(panel => {
+      const g = panel.dataset.group;
+      panel.innerHTML = '';
+      catalog[g].forEach((u, i) => {
+        const b = document.createElement('button');
+        b.className = 'unit' + (selected[g] === i ? ' selected' : '');
+        b.innerHTML = `<span>${u.name}<small>${u.info}</small></span>`;
+        b.onclick = () => { selected[g] = i; renderUnits(); };
+        panel.appendChild(b);
+      });
+    });
+  }
+  renderUnits();
+
+  document.querySelectorAll('.tab').forEach(tab => {
+    tab.onclick = () => {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t === tab));
+      activeType = tab.dataset.tab;
+      document.querySelectorAll('.tab-panel').forEach(p =>
+        p.classList.toggle('active', p.id === 'tab-' + tab.dataset.tab));
+    };
+  });
+
+  /* ---------- Фон: лес, линия фронта ---------- */
+  const cv = document.getElementById('bg');
+  const ctx = cv.getContext('2d');
+  let W, H, groundY, layers = [], drifts = [], flakes = [];
+  const rnd = (a, b) => a + Math.random() * (b - a);
+
+  function makeLayer(count, minH, maxH, color, baseY) {
+    const trees = [];
+    for (let i = 0; i < count; i++) {
+      trees.push({ x: rnd(-20, W + 20), h: rnd(minH, maxH), w: 0 });
+      trees[i].w = trees[i].h * rnd(.28, .38);
+    }
+    trees.sort((a, b) => a.x - b.x);
+    return { trees, color, baseY };
+  }
+
+  function resize() {
+    W = cv.width = innerWidth;
+    H = cv.height = innerHeight;
+    groundY = H * 0.82;
+    const k = H / 800;
+    layers = [
+      makeLayer(Math.ceil(W / 28), 120 * k, 220 * k, '#16281d', groundY - 40 * k),
+      makeLayer(Math.ceil(W / 40), 160 * k, 300 * k, '#0f1d15', groundY - 10 * k),
+      makeLayer(Math.ceil(W / 90), 260 * k, 460 * k, '#08110b', groundY + 30 * k),
+    ];
+    drifts = []; for (let i = 0; i < W / 70; i++) drifts.push({ x: rnd(0, W), y: groundY + H * rnd(.1, .17), rx: rnd(40, 110) * k, ry: rnd(12, 30) * k });
+    flakes = []; for (let i = 0; i < W / 5; i++) flakes.push({ x: rnd(0, W), y: rnd(0, H), r: rnd(1, 2.6), vy: rnd(25, 70), ph: rnd(0, 6) });
+  }
+  addEventListener('resize', resize);
+  resize();
+
+  function drawPine(x, base, h, w, color) {
+    const tiers = 4;
+    for (let i = 0; i < tiers; i++) {
+      const top = base - h + (h * 0.78) * (i / tiers);
+      const tw = w * (0.45 + 0.55 * (i + 1) / tiers);
+      const y2 = base - h + (h * 0.78) * ((i + 1.4) / tiers);
+      ctx.fillStyle = color;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x - tw, y2); ctx.lineTo(x + tw, y2); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(238,244,250,.92)';           // снег на ветках
+      const cy = top + (y2 - top) * .55;
+      ctx.beginPath(); ctx.moveTo(x, top); ctx.lineTo(x - tw * .55, cy); ctx.lineTo(x + tw * .55, cy); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = color; ctx.fillRect(x - w * 0.08, base - h * 0.22, w * 0.16, h * 0.22);
+  }
+
+  function drawScenery(t) {
+    // небо
+    const sky = ctx.createLinearGradient(0, 0, 0, groundY);
+    sky.addColorStop(0, '#3d5068');
+    sky.addColorStop(0.6, '#8d97a6');
+    sky.addColorStop(1, '#d9c3a5');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, W, H);
+
+    // зарево и дым на горизонте
+    const glow = ctx.createRadialGradient(W * 0.7, groundY, 10, W * 0.7, groundY, W * 0.5);
+    glow.addColorStop(0, 'rgba(255,140,40,.45)');
+    glow.addColorStop(1, 'rgba(255,140,40,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = 'rgba(40,40,40,.35)';
+    for (let i = 0; i < 6; i++) {
+      const sx = W * 0.62 + i * 26 + Math.sin(t / 2000 + i) * 12;
+      ctx.beginPath();
+      ctx.ellipse(sx, groundY - 30 - i * 38, 40 + i * 12, 22 + i * 6, 0, 0, 7);
+      ctx.fill();
+    }
+
+    // деревья (дальние -> ближние), снег между слоями
+    ctx.fillStyle = '#7d8da3'; ctx.fillRect(0, groundY - 20, W, H);
+    layers.forEach((L, i) => {
+      L.trees.forEach(tr => drawPine(tr.x, L.baseY, tr.h, tr.w, L.color));
+      if (i === 1) { ctx.fillStyle = '#c3cfdd'; ctx.fillRect(0, groundY + 8, W, H); }
+    });
+    // дорога: укатанный снег, колея, снежные валы по краям
+    const ry = groundY + 14, rh = H * 0.07;
+    ctx.fillStyle = '#6f7480'; ctx.fillRect(0, ry, W, rh);
+    ctx.fillStyle = '#e6edf5'; ctx.fillRect(0, ry - 6, W, 8); ctx.fillRect(0, ry + rh - 2, W, 7);
+    ctx.fillStyle = 'rgba(30,32,40,.55)'; ctx.fillRect(0, ry + rh * .25, W, 3); ctx.fillRect(0, ry + rh * .65, W, 3);
+    // сугробы
+    for (const d of drifts) {
+      ctx.fillStyle = '#dfe7f0'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.rx, d.ry, 0, Math.PI, 0); ctx.fill();
+      ctx.fillStyle = '#f5f8fb'; ctx.beginPath(); ctx.ellipse(d.x, d.y, d.rx * .7, d.ry * .6, 0, Math.PI, 0); ctx.fill();
+    }
+    // следы людей
+    ctx.fillStyle = 'rgba(70,78,95,.55)';
+    const fy = groundY + H * .11;
+    for (let x = 20; x < W; x += 26) { ctx.beginPath(); ctx.ellipse(x, fy + ((x / 26 | 0) & 1 ? 5 : -5) + Math.sin(x / 120) * 6, 4, 7, .3, 0, 7); ctx.fill(); }
+  }
+
+  /* ---------- Объекты ---------- */
+  const bullets = [], drones = [], vehicles = [], sparks = [];
+
+  function spawnBullet() {
+    const dir = Math.random() < .5 ? 1 : -1;
+    bullets.push({
+      x: dir === 1 ? -60 : W + 60,
+      y: rnd(H * 0.28, H * 0.78),
+      vx: dir * rnd(1400, 2200),
+      vy: rnd(-40, 40),
+      len: rnd(40, 90),
+    });
+  }
+
+  function spawnDrone() {
+    const dir = Math.random() < .5 ? 1 : -1;
+    drones.push({
+      x: dir === 1 ? -80 : W + 80, y: rnd(H * 0.08, H * 0.38),
+      v: dir * rnd(90, 170), dir, ph: rnd(0, 6), s: rnd(.8, 1.4),
+    });
+  }
+
+  function spawnVehicle() {
+    const dir = Math.random() < .5 ? 1 : -1;
+    vehicles.push({
+      x: dir === 1 ? -200 : W + 200,
+      y: groundY + 14 + H * 0.045,
+      v: dir * rnd(50, 90), dir,
+      type: Math.random() < .5 ? 'tank' : 'truck',
+      s: H / 800 * rnd(.9, 1.2),
+    });
+  }
+
+  function drawTank(v, t) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.scale(v.dir * v.s, v.s);
+    ctx.fillStyle = '#3c4a2e';
+    // корпус
+    ctx.beginPath();
+    ctx.moveTo(-70, -20); ctx.lineTo(70, -20); ctx.lineTo(80, -2); ctx.lineTo(-80, -2); ctx.closePath();
+    ctx.fill();
+    // башня
+    ctx.fillStyle = '#46563a';
+    ctx.beginPath();
+    ctx.moveTo(-30, -20); ctx.lineTo(-20, -42); ctx.lineTo(25, -42); ctx.lineTo(38, -20); ctx.closePath();
+    ctx.fill();
+    ctx.fillRect(34, -36, 70, 6); // ствол
+    ctx.fillRect(98, -38, 8, 10);
+    ctx.fillStyle = '#eef3f8'; ctx.fillRect(-70, -24, 140, 4); ctx.fillRect(-18, -46, 42, 4); ctx.fillRect(34, -39, 70, 3);
+    // гусеница
+    ctx.fillStyle = '#1a1d16';
+    ctx.beginPath(); ctx.roundRect(-82, -4, 164, 24, 12); ctx.fill();
+    ctx.fillStyle = '#3a3d32';
+    for (let i = 0; i < 6; i++) {
+      ctx.beginPath(); ctx.arc(-62 + i * 25, 8, 9, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawTruck(v, t) {
+    ctx.save();
+    ctx.translate(v.x, v.y);
+    ctx.scale(v.dir * v.s, v.s);
+    ctx.fillStyle = '#4a5a35';
+    ctx.fillRect(-80, -50, 100, 44);           // кузов
+    ctx.fillStyle = '#5a6b41';
+    ctx.fillRect(-80, -62, 100, 12);           // тент
+    ctx.fillStyle = '#3c4a2e';
+    ctx.fillRect(24, -38, 44, 32);             // кабина
+    ctx.fillStyle = '#9fb7c2';
+    ctx.fillRect(48, -34, 16, 14);             // стекло
+    ctx.fillStyle = '#eef3f8'; ctx.fillRect(-80, -65, 100, 4); ctx.fillRect(24, -41, 44, 4);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(-84, -8, 156, 6);             // рама
+    [-60, -34, 40].forEach(wx => {
+      ctx.fillStyle = '#111'; ctx.beginPath(); ctx.arc(wx, 0, 12, 0, 7); ctx.fill();
+      ctx.fillStyle = '#555'; ctx.beginPath(); ctx.arc(wx, 0, 5, 0, 7); ctx.fill();
+    });
+    ctx.restore();
+  }
+
+  function drawDrone(d, t) {
+    const y = d.y + Math.sin(t / 400 + d.ph) * 6;
+    ctx.save();
+    ctx.translate(d.x, y);
+    ctx.scale(d.s, d.s);
+    ctx.rotate(Math.sin(t / 600 + d.ph) * 0.05 + d.dir * 0.08);
+    ctx.strokeStyle = '#0b0d0c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-26, -6); ctx.lineTo(26, -6); ctx.stroke();
+    ctx.fillStyle = '#0b0d0c';
+    ctx.beginPath(); ctx.roundRect(-10, -10, 20, 12, 4); ctx.fill();
+    ctx.fillRect(-3, 2, 6, 6); // камера
+    // винты
+    [-26, 26].forEach(px => {
+      const spin = Math.abs(Math.sin(t / 25 + px));
+      ctx.fillStyle = 'rgba(20,20,20,.55)';
+      ctx.beginPath(); ctx.ellipse(px, -8, 4 + 14 * spin, 2, 0, 0, 7); ctx.fill();
+    });
+    // мигающий огонёк
+    if (Math.floor(t / 350) % 2 === 0) {
+      ctx.fillStyle = '#ff2a2a';
+      ctx.shadowColor = '#ff2a2a'; ctx.shadowBlur = 10;
+      ctx.beginPath(); ctx.arc(0, -10, 2.2, 0, 7); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawBullet(b) {
+    const mag = Math.hypot(b.vx, b.vy);
+    const ux = b.vx / mag, uy = b.vy / mag;
+    const g = ctx.createLinearGradient(b.x, b.y, b.x - ux * b.len, b.y - uy * b.len);
+    g.addColorStop(0, 'rgba(255,240,170,1)');
+    g.addColorStop(1, 'rgba(255,120,20,0)');
+    ctx.strokeStyle = g; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(b.x, b.y); ctx.lineTo(b.x - ux * b.len, b.y - uy * b.len); ctx.stroke();
+  }
+
+  /* ---------- Цикл ---------- */
+  let last = performance.now(), tB = 0, tD = 0, tV = 0;
+  spawnDrone(); spawnVehicle();
+
+  function frame(t) {
+    const dt = Math.min((t - last) / 1000, .05);
+    last = t;
+    if (playing) { requestAnimationFrame(frame); return; }
+
+    tB -= dt; tD -= dt; tV -= dt;
+    if (tB <= 0) { spawnBullet(); tB = rnd(.04, .35); }
+    if (tD <= 0 && drones.length < 4) { spawnDrone(); tD = rnd(2, 6); }
+    if (tV <= 0 && vehicles.length < 3) { spawnVehicle(); tV = rnd(5, 11); }
+
+    drawScenery(t);
+
+    vehicles.forEach(v => { v.x += v.v * dt; v.type === 'tank' ? drawTank(v, t) : drawTruck(v, t); });
+    drones.forEach(d => { d.x += d.v * dt; drawDrone(d, t); });
+    bullets.forEach(b => { b.x += b.vx * dt; b.y += b.vy * dt; drawBullet(b); });
+
+    for (const arr of [vehicles, drones, bullets]) {
+      for (let i = arr.length - 1; i >= 0; i--) {
+        if (arr[i].x < -300 || arr[i].x > W + 300) arr.splice(i, 1);
+      }
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,.85)';
+    for (const f of flakes) { f.y += f.vy * dt; f.x += Math.sin(t / 900 + f.ph) * 12 * dt; if (f.y > H) { f.y = -5; f.x = rnd(0, W); } ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, 7); ctx.fill(); }
+    // виньетка
+    const vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.9);
+    vg.addColorStop(0, 'rgba(0,0,0,0)');
+    vg.addColorStop(1, 'rgba(0,0,0,.6)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  /* ===== ИГРА (3D) ===== */
+  let activeType = 'fpv', playing = false, G = null, run = 0, dropReq = 0, mdx = 0, mdy = 0, lastMode = 1, lastWp = 'rifle', waveTimer = 0, runReq = 0;
+  let controlMode = matchMedia('(pointer: coarse)').matches ? 'mobile' : 'kbm';
+  const WORLD = 450;
+  const gc = document.getElementById('gc'), g = gc.getContext('2d');
+  const layer = document.getElementById('gameLayer'), hud = document.getElementById('hud'), endBox = document.getElementById('endBox'), waveMsg = document.getElementById('waveMsg'), crashMsg = document.getElementById('crashMsg');
+  let GW, GH, F;
+  const rn = (a, b) => a + Math.random() * (b - a);
+  const cl = (v, m = 1) => Math.max(-m, Math.min(m, v));
+  function gRes() { GW = gc.width = innerWidth; GH = gc.height = innerHeight; F = GH * .95; }
+  addEventListener('resize', gRes);
+  const mouseOn = () => G && G.mode === 1 && controlMode === 'mouse' && G.T !== 'fpv';
+  const mouseLook = () => G && G.mode === 1 && (controlMode === 'kbm' || mouseOn());
+  const aimMouse = () => G && G.mode === 2 && controlMode !== 'mobile';
+
+  /* настройки: управление */
+  const info = {
+    pc: 'Клавиатура: W — вперёд, S — назад, A — влево, D — вправо, Q/E или ←/→ — поворот, Shift — вверх, Ctrl — вниз, Пробел — бомба (БПЛА).',
+    mouse: 'Мышь работает только за БПЛА и ракету: мышь — поворот и наклон (кликните по экрану, чтобы захватить), W/S — вперёд/назад, A/D — влево/вправо, Shift — вверх, Ctrl — вниз, Пробел или клик — бомба (БПЛА). ФПВ дрон управляется с клавиатуры.',
+    kbm: 'Клавиатура + мышь (все дроны): W/S/A/D — движение, мышь — поворот экрана вверх/вниз и в стороны (клик по экрану — захват мыши), Shift — вверх, Ctrl — вниз, Пробел или клик — бомба (БПЛА).',
+    mobile: 'Левый джойстик: вверх/вниз — высота, влево/вправо — поворот. Правый джойстик: вперёд/назад и вправо/влево. Кнопка «Сброс» — бомба (БПЛА).'
+  };
+  const info2 = ' Режим «Солдат»: на ПК W/A/S/D — движение, мышь — прицел, клик или Пробел — огонь, R — перезарядка; на телефоне слева джойстик, палец по экрану — прицел, справа кнопки «Огонь» и «Бег».';
+  function setCtl(m) {
+    controlMode = m;
+    document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('selected', b.dataset.mode === m));
+    document.getElementById('ctlInfo').textContent = info[m] + info2;
+  }
+  document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setCtl(b.dataset.mode));
+  setCtl(controlMode);
+  document.querySelectorAll('.stab').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.stab').forEach(x => x.classList.toggle('active', x === b));
+    document.querySelectorAll('.spanel').forEach(p => p.classList.toggle('active', p.id === 's-' + b.dataset.t));
+  });
+  document.getElementById('btn-mode1').onclick = () => { show('none'); begin(1); };
+  document.getElementById('btn-mode2').onclick = () => show('modes2');
+  document.getElementById('btn-pvo').onclick = () => { show('none'); begin(2, 'pvo'); };
+  document.getElementById('btn-rifle').onclick = () => { show('none'); begin(2, 'rifle'); };
+  document.getElementById('btn-back-modes2').onclick = () => show('modes');
+  document.getElementById('btn-back-modes').onclick = () => show('menu');
+
+  /* ввод */
+  const keys = {}, st = { l: { x: 0, y: 0 }, r: { x: 0, y: 0 } };
+  addEventListener('keydown', e => { keys[e.code] = 1; if (playing && (e.code === 'Space' || e.code.startsWith('Arrow'))) e.preventDefault(); });
+  addEventListener('keyup', e => keys[e.code] = 0);
+  addEventListener('blur', () => { for (const k in keys) keys[k] = 0; });
+  addEventListener('mousemove', e => { if (playing && (mouseLook() || aimMouse())) { mdx += e.movementX; mdy += e.movementY; } });
+  addEventListener('mousedown', e => { if (playing && e.button === 0 && (mouseLook() || aimMouse())) dropReq = 1; });
+  addEventListener('mouseup', () => dropReq = 0);
+  gc.onclick = () => { if ((mouseLook() || aimMouse()) && gc.requestPointerLock) gc.requestPointerLock(); };
+  let tid = null, tx0 = 0, ty0 = 0;                              // прицел пальцем на телефоне
+  gc.addEventListener('pointerdown', e => { if (e.pointerType === 'touch') { tid = e.pointerId; tx0 = e.clientX; ty0 = e.clientY; } });
+  gc.addEventListener('pointermove', e => { if (e.pointerId === tid) { mdx += (e.clientX - tx0) * 1.6; mdy += (e.clientY - ty0) * 1.6; tx0 = e.clientX; ty0 = e.clientY; } });
+  gc.addEventListener('pointerup', e => { if (e.pointerId === tid) tid = null; });
+  gc.addEventListener('pointercancel', e => { if (e.pointerId === tid) tid = null; });
+  for (const id of ['btn-drop', 'btn-fire']) {
+    const b = document.getElementById(id);
+    b.onpointerdown = () => dropReq = 1; b.onpointerup = b.onpointercancel = () => dropReq = 0;
+  }
+  const br = document.getElementById('btn-run');
+  br.onpointerdown = () => runReq = 1; br.onpointerup = br.onpointercancel = () => runReq = 0;
+  function stick(id, o) {
+    const el = document.getElementById(id), kn = el.firstElementChild; let pid = null;
+    const mv = e => {
+      const r = el.getBoundingClientRect();
+      let dx = e.clientX - r.left - r.width / 2, dy = e.clientY - r.top - r.height / 2;
+      const m = Math.hypot(dx, dy); if (m > 42) { dx *= 42 / m; dy *= 42 / m; }
+      kn.style.transform = `translate(${dx}px,${dy}px)`; o.x = dx / 42; o.y = -dy / 42;
+    };
+    el.onpointerdown = e => { pid = e.pointerId; el.setPointerCapture(pid); mv(e); };
+    el.onpointermove = e => { if (e.pointerId === pid) mv(e); };
+    el.onpointerup = el.onpointercancel = e => { if (e.pointerId !== pid) return; pid = null; kn.style.transform = ''; o.x = o.y = 0; };
+  }
+  stick('stickL', st.l); stick('stickR', st.r);
+
+  /* мир */
+  const hdg = v => v.ax === 'x' ? (v.dir > 0 ? 1.5708 : -1.5708) : (v.dir > 0 ? 0 : 3.1416);
+  function showWave() {
+    const c = controlMode === 'mobile' ? 'Телефон: слева джойстик — движение, палец по экрану — прицел, справа «Огонь» и «Бег»'
+      : 'ПК: W — вперёд, S — назад, A — влево, D — вправо, мышь — прицел, клик — огонь, R — перезарядка';
+    waveMsg.innerHTML = `Волна ${G.wave}<small>${c}</small>`; waveMsg.style.opacity = 1;
+    clearTimeout(waveTimer); waveTimer = setTimeout(() => waveMsg.style.opacity = 0, 4500);
+  }
+  function begin(mode = 1, wp = lastWp) {
+    lastMode = mode; lastWp = wp; gRes();
+    const T = mode === 1 ? activeType : 'soldier', ti = ['fpv', 'uav', 'rocket'].indexOf(T), i = selected[T] || 0;
+    G = { mode, wp, T, rk: T === 'rocket', x: 0, y: 22, z: -420, yaw: 0, pitch: 0, vx: 0, vy: 0, vz: 0, inv: 0, flash: 0, wf: 0, mf: 0, end: 0, cd: 0,
+      trees: [], veh: [], sol: [], shots: [], fx: [], bombs: [], craters: [], trench: [], parts: [], drones: [], miss: [], lock: 0, lt: null, roll: 0, tilt: 0, thr: T === 'rocket' ? .7 : .35, drifts: [], prints: [], tracks: [], flk: [], falling: [], lost: 0 };
+    const px = mode === 2 ? 40 : 0, pz = mode === 2 ? 40 : 0;
+    if (mode === 1) {
+      Object.assign(G, { spd: [40, 24, 55][ti] * [[1.25, 1, .8, 1.15], [1, .9, 1.2], [1.3, 1, .8]][ti][i],
+        hp: [[2, 3, 5, 3], [5, 7, 4], [3, 3, 3]][ti][i], blast: [9, 12, [10, 16, 24][i]][ti], total: 20 }); G.max = G.hp; G.nonoise = T === 'fpv' && i === 3;
+    } else {
+      Object.assign(G, { x: px, y: 1.7, z: pz, hp: 10, ammo: 30, reload: 0, fcd: 0, wave: 0, left: 0, sp: 0, wt: 1, kills: 0, lock: 0, lt: null, miss: [], ft: 0, bx: px, bz: pz });
+    }
+    for (let n = 0; n < 1000; n++) {
+      const x = rn(-WORLD + 10, WORLD - 10), z = rn(-WORLD + 10, WORLD - 10);
+      if (Math.abs(x) > 10 && Math.abs(z) > 10 && (mode === 1 || Math.hypot(x - px, z - pz) > 16)) G.trees.push({ x, z, h: rn(9, 18), c: n % 3 });
+    }
+    const trench = (x, z, h, len) => { const t = { x, z, h, len }; G.trench.push(t); return t; };
+    if (mode === 1) {
+      for (let n = 0; n < 20; n++) {
+        const v = { t: n % 2, alive: 1, cd: rn(1, 2.5), dir: Math.random() < .5 ? 1 : -1, mv: n < 8, h: rn(0, 6.28) };
+        if (v.mv) {
+          v.ax = n % 2 ? 'x' : 'z'; v.p = rn(-400, 400); v.sp = rn(7, 11);
+          const lane = n % 3 ? 3 : -3; v.x = v.ax === 'x' ? v.p : lane; v.z = v.ax === 'x' ? lane : v.p; v.h = hdg(v);
+        } else {
+          do { v.x = rn(-400, 400); v.z = rn(-400, 400); } while (Math.abs(v.x) < 25 || Math.abs(v.z) < 25);
+          for (let k = 0; k < 6; k++) {
+            const a = rn(0, 6.28), r = rn(5, 10);
+            G.trees.push({ x: v.x + Math.cos(a) * r, z: v.z + Math.sin(a) * r, h: rn(10, 16), c: k % 3 });
+          }
+          const t = trench(v.x + rn(-9, 9), v.z + rn(-9, 9), rn(0, 3.14), 18);
+          G.tracks.push({ x: v.x, z: v.z, h: rn(0, 6.28), len: 45 });
+          for (const off of [-4, 4]) G.sol.push({ x: t.x + Math.sin(t.h) * off, z: t.z + Math.cos(t.h) * off, h: 0, alive: 1, cd: rn(2, 4), hx: t.x, hz: t.z, wr: 14 });
+        }
+        G.veh.push(v);
+      }
+      for (let n = 0; n < 10; n++) trench(rn(-400, 400), rn(-400, 400), rn(0, 3.14), rn(14, 26));
+      for (let n = 0; n < 24; n++) { const x = rn(-380, 380), z = rn(-380, 380); G.sol.push({ x, z, h: 0, alive: 1, cd: rn(2, 4), hx: x, hz: z, wr: 70 }); }   // патрули по карте
+    } else {
+      trench(px, pz, 1.5708, 18);
+      for (let n = 0; n < 12; n++) trench(rn(-300, 300), rn(-300, 300), rn(0, 3.14), rn(14, 26));
+      for (let n = 0; n < 14; n++) { const a = rn(0, 6.28), r = rn(6, 22); G.sol.push({ x: px + Math.cos(a) * r, z: pz + Math.sin(a) * r, h: rn(0, 6.28), alive: 1, cd: 99, friend: 1, hx: px, hz: pz, wr: 70 }); }
+      for (const [ox, oz] of [[-24, -14], [26, -16], [-20, 24], [28, 22]]) G.veh.push({ t: (ox > 0) | 0, alive: 1, cd: 99, dir: 1, mv: 0, h: rn(0, 6.28), x: px + ox, z: pz + oz, friend: 1 });
+    }
+    const trail = (x, z, h, n) => { for (let i = 0; i < n; i++) { const sd = i & 1 ? .28 : -.28; G.prints.push({ x: x + Math.sin(h) * i * .9 + Math.cos(h) * sd, z: z + Math.cos(h) * i * .9 - Math.sin(h) * sd, h }); } };
+    for (const t of G.trench.slice(0, 14)) trail(t.x, t.z, rn(0, 6.28), 26);
+    for (const v of G.veh) if (v.friend) G.tracks.push({ x: v.x, z: v.z, h: v.h, len: 40 });
+    for (let n = 0; n < 170; n++) {
+      let x, z;
+      if (Math.random() < .3) { const r = rn(8, 11) * (Math.random() < .5 ? -1 : 1), l = rn(-WORLD, WORLD); if (Math.random() < .5) { x = l; z = r; } else { x = r; z = l; } }
+      else { x = rn(-WORLD + 10, WORLD - 10); z = rn(-WORLD + 10, WORLD - 10); }
+      G.drifts.push({ x, z, rx: rn(2, 5), rz: rn(2, 4), h: rn(.8, 2.2) });
+    }
+    for (let i = 0; i < 220; i++) G.flk.push({ x: G.x + rn(-40, 40), y: rn(0, 45), z: G.z + rn(-40, 40) });
+    endBox.style.display = 'none'; waveMsg.style.opacity = 0; crashMsg.style.opacity = 0;
+    layer.style.display = 'block';
+    layer.classList.toggle('mobile', controlMode === 'mobile');
+    layer.classList.toggle('uav', mode === 1 && T === 'uav');
+    layer.classList.toggle('m2', mode === 2);
+    layer.classList.toggle('rifle', mode === 2 && wp === 'rifle');
+    playing = true;
+    if ((mouseLook() || aimMouse()) && gc.requestPointerLock) gc.requestPointerLock();
+    const id = ++run; let last = performance.now();
+    (function f(t) {
+      if (id !== run) return;
+      const dt = Math.min((t - last) / 1000, .05); last = t;
+      try { updFx(dt); if (G.mode === 1) updD(dt); else updS(dt); render(); }
+      catch (err) { console.error(err); hud.textContent = 'Ошибка: ' + err.message; }
+      requestAnimationFrame(f);
+    })(last);
+  }
+  function quit() { playing = false; run++; clearTimeout(waveTimer); if (document.exitPointerLock) document.exitPointerLock(); layer.style.display = 'none'; show('menu'); }
+  document.getElementById('btn-exit').onclick = quit;
+  document.getElementById('btn-end-menu').onclick = quit;
+  document.getElementById('btn-again').onclick = () => begin(lastMode);
+
+  /* взрывы, воронки, земля, дым */
+  function crater(x, z, r) { G.craters.push({ x, z, r }); if (G.craters.length > 80) G.craters.shift(); }
+  function dirt(x, z, n) {
+    for (let i = 0; i < n; i++) { const a = rn(0, 6.28), sp = rn(3, 10); G.parts.push({ k: 'dirt', x, y: .5, z, vx: Math.cos(a) * sp, vy: rn(6, 16), vz: Math.sin(a) * sp, t: 0, life: rn(1.2, 2.2), c: i % 3 }); }
+  }
+  function kill(v) { v.alive = 0; G.fx.push({ x: v.x, y: 2, z: v.z, r: 8, t: 0 }); crater(v.x, v.z, 3.2); dirt(v.x, v.z, 10); }
+  function boom(x, y, z, r) {
+    G.fx.push({ x, y, z, r, t: 0 });
+    if (y < 4) { crater(x, z, r * .5); dirt(x, z, 16); }
+    for (const v of G.veh) if (v.alive && Math.hypot(v.x - x, v.z - z) < r && y < r) kill(v);
+    for (const o of G.sol) if (o.alive && !o.friend && Math.hypot(o.x - x, o.z - z) < r && y < r) o.alive = 0;
+  }
+  function updFx(dt) {
+    G.inv -= dt; G.flash -= dt; G.wf -= dt; G.cd -= dt; G.mf -= dt;
+    for (const e of G.fx) e.t += dt;
+    G.fx = G.fx.filter(e => e.t < 1.2);
+    for (const p of G.parts) {
+      p.t += dt;
+      if (p.k === 'dirt') { p.vy -= 18 * dt; p.x += p.vx * dt; p.y = Math.max(0, p.y + p.vy * dt); p.z += p.vz * dt; } else { p.y += p.vy * dt; p.x += (p.vx || 0) * dt; }
+    }
+    for (const v of G.veh) if (!v.alive) {
+      v.sm = (v.sm || 0) - dt;
+      if (v.sm <= 0 && Math.hypot(v.x - G.x, v.z - G.z) < 260) { v.sm = .14; G.parts.push({ k: 'smoke', x: v.x + rn(-1, 1), y: 2.2, z: v.z + rn(-1, 1), vx: rn(-.4, .8), vy: rn(2, 3.2), t: 0, life: rn(3, 5) }); }
+    }
+    for (const f of G.flk) {
+      f.y -= 3 * dt; f.x += Math.sin(f.y * .7 + f.z) * .8 * dt; if (f.y < 0) f.y += 45;
+      if (f.x < G.x - 40) f.x += 80; else if (f.x > G.x + 40) f.x -= 80;
+      if (f.z < G.z - 40) f.z += 80; else if (f.z > G.z + 40) f.z -= 80;
+    }
+    for (const t of G.falling) t.fp = Math.min(1, t.fp + dt / 1.3);
+    G.parts = G.parts.filter(p => p.t < p.life);
+    if (G.parts.length > 500) G.parts.splice(0, G.parts.length - 500);
+    for (const b of G.shots) { b.t += dt / (b.me ? .12 : b.fr ? .15 : .35); if (b.t >= 1) { b.done = 1; if (b.hit && !b.me) (G.mode === 1 ? hurt() : (G.hp--, G.flash = .4)); } }
+    G.shots = G.shots.filter(b => !b.done);
+  }
+
+  /* ===== режим 1: дроны ===== */
+  let crashTimer = 0;
+  function showCrash(t) { crashMsg.textContent = t; crashMsg.style.opacity = 1; clearTimeout(crashTimer); crashTimer = setTimeout(() => crashMsg.style.opacity = 0, 3000); }
+  /* пуля/взгляд упирается в дерево? возвращает точку попадания или null */
+  function blocked(a, b) {
+    const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L2 = dx * dx + dz * dz || 1; let best = null, bu = 2;
+    for (const t of G.trees) {
+      if (t.fall) continue;
+      const tx = t.x - a[0], tz = t.z - a[2], u = Math.max(0, Math.min(1, (tx * dx + tz * dz) / L2));
+      if (Math.hypot(tx - dx * u, tz - dz * u) > 1.3 || u < .02 || u > bu) continue;
+      if (a[1] + dy * u < t.h * .9) { bu = u; best = [a[0] + dx * u, a[1] + dy * u, a[2] + dz * u]; }
+    }
+    return best;
+  }
+  function die() { boom(G.x, G.y, G.z, G.blast); reset(); }
+  function reset() { G.lost++; G.hp = G.max; G.wf = .6; G.x = 0; G.y = 22; G.z = -420; G.yaw = 0; G.pitch = 0; G.vx = G.vy = G.vz = 0; G.inv = 1.5; }
+  function hurt() {
+    if (G.inv > 0) return;
+    G.flash = .4;
+    if (G.T !== 'uav') { die(); return; }
+    G.hp--; G.inv = 1;
+    if (G.hp <= 0) die();
+  }
+  function push(ox, oz, r) {
+    const a = Math.atan2(G.x - ox, G.z - oz); G.x = ox + Math.sin(a) * r; G.z = oz + Math.cos(a) * r; G.vx = G.vz = 0;
+  }
+  function shoot(x, y, z, d, pm) {
+    let hit = Math.random() < Math.max(.03, .3 - d / 230) * pm * (G.rk ? .5 : 1);
+    const o = () => (Math.random() < .5 ? -1 : 1) * rn(3, 8);
+    let b = hit ? [G.x, G.y, G.z] : [G.x + o(), G.y + rn(-3, 3), G.z + o()];
+    const bl = blocked([x, y, z], b); if (bl) { b = bl; hit = false; }       // деревья держат пули
+    G.shots.push({ a: [x, y, z], b, t: 0, hit });
+  }
+  /* твёрдый объект: ФПВ и ракета взрываются, БПЛА отталкивается */
+  function solid(o, r, top, ey) {
+    if (G.y >= top || Math.hypot(o.x - G.x, o.z - G.z) >= r) return;
+    if (G.T === 'uav') { push(o.x, o.z, r); return; }
+    boom(o.x, ey, o.z, G.blast);
+    reset();   // дрон взорвался и возродился на старте
+  }
+  function updD(dt) {
+    if (G.end) return;
+    const alive = G.veh.filter(v => v.alive).length;
+    if (!alive) { G.end = 1; document.getElementById('endTitle').textContent = 'Победа!'; endBox.style.display = 'flex'; return; }
+    const K = c => keys[c] ? 1 : 0, ax = (a, b) => K(a) - K(b), mouse = mouseOn(), look = mouseLook();
+    if (look) { G.yaw += mdx * .0022; G.pitch = cl(G.pitch - mdy * .0022, 1.25); }
+    mdx = mdy = 0;
+    const yw = cl(ax('KeyE', 'KeyQ') + ax('ArrowRight', 'ArrowLeft') + st.l.x);
+    const al = cl(K('ShiftLeft') + K('ShiftRight') - K('ControlLeft') - K('ControlRight') + st.l.y);
+    const fw = cl(ax('KeyW', 'KeyS') + st.r.y), sd = cl(ax('KeyD', 'KeyA') + st.r.x);
+    G.yaw += yw * (G.rk ? 2.2 : 1.6) * dt;
+    if (!look) G.pitch *= Math.exp(-3 * dt);
+    G.tilt += ((mouse ? 0 : (G.T === 'fpv' ? .25 : .12) * -fw) - G.tilt) * Math.min(1, 4 * dt);   // наклон камеры: W — вперёд (нос вниз), S — назад (нос вверх)
+    G.roll += ((G.T === 'fpv' ? .35 * sd + .3 * yw : 0) - G.roll) * Math.min(1, 5 * dt);        // ФПВ: крен камеры
+    const rk = G.rk, s = Math.sin(G.yaw), c = Math.cos(G.yaw), k = 1 - Math.exp(-4 * dt);
+    let tvx, tvy, tvz;
+    if (mouse) {
+      G.thr = Math.max(rk ? .35 : 0, Math.min(1, G.thr + fw * .6 * dt));      // W — разгон, S — торможение
+      const cp = Math.cos(G.pitch), v = G.spd * G.thr, sv = .3 * sd * G.spd;
+      tvx = s * cp * v + c * sv; tvz = c * cp * v - s * sv; tvy = Math.sin(G.pitch) * v + al * 14;   // летим туда, куда смотрим
+    } else {
+      const f = rk ? 1 + .3 * fw : fw, sv = rk ? .4 * sd : .8 * sd;
+      tvx = (s * f + c * sv) * G.spd; tvz = (c * f - s * sv) * G.spd; tvy = al * 14;
+    }
+    G.vx += (tvx - G.vx) * k; G.vy += (tvy - G.vy) * k; G.vz += (tvz - G.vz) * k;
+    G.x = cl(G.x + G.vx * dt, WORLD - 5); G.z = cl(G.z + G.vz * dt, WORLD - 5);
+    G.y = Math.max(1.2, Math.min(45, G.y + G.vy * dt));
+    if (G.y <= 1.3 && (rk || G.vy < -2) && G.inv <= 0) { showCrash('Столкновение'); die(); }
+
+    for (const t of G.trees) if (!t.fall && Math.abs(t.x - G.x) < 1.6 && Math.abs(t.z - G.z) < 1.6 && G.y < t.h) {
+      t.fall = 1; t.fa = Math.atan2(t.x - G.x, t.z - G.z); t.fp = 0; G.falling.push(t);       // дерево падает
+      showCrash('Столкновение с деревом'); die(); break;
+    }
+    for (const v of G.veh) {
+      if (!v.alive) continue;
+      solid(v, 4.2, 4, 2);
+      if (!v.alive) continue;
+      if (!v.crew && Math.hypot(v.x - G.x, v.z - G.z) < 55) {       // дрон близко: экипаж вылезает и убегает, машина встаёт
+        v.crew = 1;
+        for (let k = 0; k < 2; k++) { const a = rn(0, 6.28); G.sol.push({ x: v.x + Math.cos(a) * 2.6, z: v.z + Math.sin(a) * 2.6, h: a, alive: 1, cd: rn(.5, 1.5), hx: v.x, hz: v.z, wr: 70, run: 1 }); }
+      }
+      if (v.mv && !v.crew) { v.p += v.dir * v.sp * dt; if (Math.abs(v.p) > WORLD - 20) { v.dir *= -1; v.h = hdg(v); } v[v.ax] = v.p; }
+      v.cd -= dt;
+      const d = Math.hypot(v.x - G.x, v.z - G.z);
+    }
+    for (const o of G.sol) {
+      if (!o.alive) continue;
+      solid(o, 2, 3, 1);
+      if (!o.alive) continue;
+      o.cd -= dt; o.run = 1;
+      const d = Math.hypot(o.x - G.x, o.z - G.z);
+      if (d < 45) {                                        // дрон рядом: солдат убегает и стреляет
+        const a = Math.atan2(o.x - G.x, o.z - G.z);
+        o.x = cl(o.x + Math.sin(a) * 4.5 * dt, WORLD - 5); o.z = cl(o.z + Math.cos(a) * 4.5 * dt, WORLD - 5); o.h = a;
+      } else {                                             // патруль по карте
+        const hx = o.hx !== undefined ? o.hx : o.x, hz = o.hz !== undefined ? o.hz : o.z;
+        if (o.wx === undefined || Math.hypot(o.wx - o.x, o.wz - o.z) < 1.5) { o.wx = cl(hx + rn(-1, 1) * (o.wr || 12), WORLD - 8); o.wz = cl(hz + rn(-1, 1) * (o.wr || 12), WORLD - 8); }
+        const a = Math.atan2(o.wx - o.x, o.wz - o.z);
+        o.x += Math.sin(a) * 3 * dt; o.z += Math.cos(a) * 3 * dt; o.h = d < 80 ? Math.atan2(G.x - o.x, G.z - o.z) : a;
+      }
+      if (o.cd <= 0 && d < 80) { o.cd = d < 45 ? rn(.8, 1.6) : rn(2, 4); shoot(o.x, 1.3, o.z, d, .7); }
+    }
+    if (G.T === 'uav' && (K('Space') || dropReq) && G.cd <= 0) { G.bombs.push({ x: G.x, y: G.y - .8, z: G.z, vx: G.vx, vz: G.vz, vy: 0 }); G.cd = 2; }
+    for (const b of G.bombs) {
+      b.vy -= 20 * dt; b.x += b.vx * dt; b.z += b.vz * dt; b.y += b.vy * dt;
+      if (b.y <= .3) { b.done = 1; boom(b.x, .5, b.z, G.blast); }
+    }
+    G.bombs = G.bombs.filter(b => !b.done);
+    const mh = look && document.pointerLockElement !== gc ? '<br>Клик по экрану — захват мыши' : '';
+    hud.innerHTML = `${G.T === 'uav' ? 'Корпус: ' + '●'.repeat(Math.max(0, G.hp)) : (G.rk ? 'Ракеты' : 'Дроны') + ': ∞'} · Потери: ${G.lost}<br>Техника: ${alive}/${G.total} · Солдаты: ${G.sol.filter(o => o.alive && !o.friend).length}<br>Высота: ${G.y | 0} м${mouse ? ' · Скорость: ' + Math.round(G.thr * 100) + '%' : ''}${mh}`;
+  }
+
+  /* ===== режим 2: солдат / ПВО ===== */
+  function proj(x, y, z) {
+    const sn = Math.sin(G.yaw), c = Math.cos(G.yaw), cs = Math.cos(G.pitch), pn = Math.sin(G.pitch);
+    const dx = x - G.x, dy = y - G.y, dz = z - G.z, f = dx * sn + dz * c, sd = dx * c - dz * sn;
+    const d = f * cs + dy * pn, up = -f * pn + dy * cs, e = Math.max(d, .05);
+    return { d, x: GW / 2 + sd / e * F, y: GH / 2 - up / e * F };
+  }
+  const tgtPos = t => t.k === 'p' ? [G.x, G.y - .3, G.z] : t.k === 's' ? [t.o.x, 1.2, t.o.z] : [t.o.x, 1.6, t.o.z];
+  function targets() {
+    const L = [{ k: 'p' }];
+    for (const o of G.sol) if (o.alive && o.friend) L.push({ k: 's', o });
+    for (const v of G.veh) if (v.alive && v.friend) L.push({ k: 'v', o: v });
+    return L;
+  }
+  function updS(dt) {
+    if (G.end) return;
+    if (G.hp <= 0) { G.end = 2; document.getElementById('endTitle').textContent = 'Вы погибли. Волна ' + G.wave; endBox.style.display = 'flex'; return; }
+    const K = c => keys[c] ? 1 : 0, pvo = G.wp === 'pvo', mob = controlMode === 'mobile';
+    G.fcd -= dt;
+    if (aimMouse() || mob) { G.yaw += mdx * .0022; G.pitch = cl(G.pitch - mdy * .0022, 1.3); }
+    mdx = mdy = 0;
+    G.yaw += (K('KeyE') - K('KeyQ') + K('ArrowRight') - K('ArrowLeft')) * 1.8 * dt;
+    if (mob && pvo) { G.yaw += st.l.x * 1.6 * dt; G.pitch = cl(G.pitch + st.l.y * 1.2 * dt, 1.3); }
+    if (!pvo) {
+      const fw = cl(K('KeyW') - K('KeyS') + st.l.y), sd = cl(K('KeyD') - K('KeyA') + st.l.x);
+      const s = Math.sin(G.yaw), c = Math.cos(G.yaw), k = 1 - Math.exp(-8 * dt);
+      const sp = (K('ShiftLeft') || K('ShiftRight') || runReq) ? 12 : 7;   // бег
+      G.vx += ((s * fw + c * sd) * sp - G.vx) * k; G.vz += ((c * fw - s * sd) * sp - G.vz) * k;
+      G.x = cl(G.x + G.vx * dt, WORLD - 5); G.z = cl(G.z + G.vz * dt, WORLD - 5);
+      if (Math.hypot(G.vx, G.vz) > 1.5 && (!G.lp || Math.hypot(G.x - G.lp.x, G.z - G.lp.z) > .9)) {   // следы солдата
+        G.fs = !G.fs; const sd = G.fs ? .28 : -.28;
+        G.prints.push({ x: G.x + Math.cos(G.yaw) * sd, z: G.z - Math.sin(G.yaw) * sd, h: Math.atan2(G.vx, G.vz) }); G.lp = { x: G.x, z: G.z };
+        if (G.prints.length > 900) G.prints.shift();
+      }
+      for (const t of G.trees) if (!t.fall && Math.abs(t.x - G.x) < 1.1 && Math.abs(t.z - G.z) < 1.1) push(t.x, t.z, 1.2);
+      for (const v of G.veh) if (v.friend && Math.hypot(v.x - G.x, v.z - G.z) < 4.4) push(v.x, v.z, 4.4);
+    }
+
+    /* волны: дроны появляются по всей карте */
+    if (!G.left && !G.drones.length) { G.wt -= dt; if (G.wt <= 0) { G.wave++; G.left = 4 + 3 * G.wave; G.sp = 0; G.wt = 4; showWave(); } }
+    if (G.left > 0) {
+      G.sp -= dt;
+      if (G.sp <= 0) {
+        G.sp = Math.max(.5, 2.2 - G.wave * .15); G.left--;
+        const a = rn(0, 6.28), r = rn(120, 380), big = G.wave >= 3 && Math.random() < .3, T = targets();
+        G.drones.push({ x: cl(G.bx + Math.cos(a) * r, WORLD - 10), y: rn(10, 35), z: cl(G.bz + Math.sin(a) * r, WORLD - 10),
+          hp: big ? 3 : 1, s: big ? 1.7 : 1, sp: Math.min(34, 16 + G.wave * 2), h: 0, ph: rn(0, 6),
+          tg: T[Math.random() < .3 ? 0 : Math.random() * T.length | 0] });
+      }
+    }
+    for (const d of G.drones) {
+      if (d.tg.k !== 'p' && !d.tg.o.alive) { const T = targets(); d.tg = T[Math.random() * T.length | 0]; }
+      const [tx, ty, tz] = tgtPos(d.tg), dx = tx - d.x, dy = ty - d.y, dz = tz - d.z, L = Math.hypot(dx, dy, dz) || 1;
+      d.ph += dt * 2; const w = Math.sin(d.ph) * 3;
+      d.x += (dx / L * d.sp + dz / L * w) * dt; d.y += dy / L * d.sp * dt; d.z += (dz / L * d.sp - dx / L * w) * dt; d.h = Math.atan2(dx, dz);
+      if (L < 2.5) {                                           // дрон ударил цель
+        d.hp = 0; d.hit = 1;
+        if (d.tg.k === 'p') { G.hp -= d.s > 1 ? 2 : 1; G.flash = .5; }
+        else if (d.tg.k === 's') { d.tg.o.alive = 0; dirt(d.tg.o.x, d.tg.o.z, 6); }
+        else kill(d.tg.o);
+      }
+    }
+    for (const o of G.sol) if (o.alive && o.friend) {              // свои солдаты убегают от дронов
+      let b = null, bd = 45;
+      for (const d of G.drones) { const h = Math.hypot(d.x - o.x, d.z - o.z); if (h < bd) { bd = h; b = d; } }
+      o.run = 1;
+      if (b) { const a = Math.atan2(o.x - b.x, o.z - b.z); o.x = cl(o.x + Math.sin(a) * 4.5 * dt, WORLD - 5); o.z = cl(o.z + Math.cos(a) * 4.5 * dt, WORLD - 5); o.h = a; }
+      else {                                                       // иначе бегают по карте
+        if (o.wx === undefined || Math.hypot(o.wx - o.x, o.wz - o.z) < 1.5) { o.wx = cl(o.hx + rn(-1, 1) * o.wr, WORLD - 8); o.wz = cl(o.hz + rn(-1, 1) * o.wr, WORLD - 8); }
+        const a = Math.atan2(o.wx - o.x, o.wz - o.z); o.x += Math.sin(a) * 3 * dt; o.z += Math.cos(a) * 3 * dt; o.h = a;
+      }
+    }
+    for (const v of G.veh) if (v.alive && v.friend && !v.crew && G.drones.some(d => Math.hypot(d.x - v.x, d.z - v.z) < 50)) {   // экипаж своих машин выскакивает
+      v.crew = 1;
+      for (let k = 0; k < 2; k++) { const a = rn(0, 6.28); G.sol.push({ x: v.x + Math.cos(a) * 2.6, z: v.z + Math.sin(a) * 2.6, h: a, alive: 1, cd: 99, friend: 1, hx: v.x, hz: v.z, wr: 70 }); }
+    }
+    /* свои стреляют по дронам */
+    G.ft -= dt;
+    if (G.ft <= 0 && G.drones.length) {
+      G.ft = .5;
+      for (const o of G.sol.filter(o => o.alive && o.friend)) {
+        if (Math.random() > .35) continue;
+        let b = null, bd = 120;
+        for (const d of G.drones) { const h = Math.hypot(d.x - o.x, d.z - o.z, d.y - 1.5); if (h < bd) { bd = h; b = d; } }
+        if (!b) continue;
+        const sa = [o.x, o.t === undefined ? 1.3 : 2.5, o.z], bl = blocked(sa, [b.x, b.y, b.z]);
+        G.shots.push({ a: sa, b: bl || [b.x, b.y, b.z], t: 0, fr: 1 });
+        if (!bl && Math.random() < .2) b.hp--;
+      }
+    }
+
+    /* захват цели: дрон в квадрате по центру -> заполняется полоска */
+    const half = GH * .07; let best = null, bdist = 1e9;
+    for (const d of pvo ? G.drones : []) {
+      const p = proj(d.x, d.y, d.z); if (p.d < 2 || p.d > 400) continue;
+      const dd = Math.max(Math.abs(p.x - GW / 2), Math.abs(p.y - GH / 2));
+      if (dd < half && dd < bdist) { bdist = dd; best = d; }
+    }
+    if (best && best === G.lt) G.lock = Math.min(1, G.lock + dt / (pvo ? .9 : .6));
+    else { G.lock = best ? 0 : Math.max(0, G.lock - dt * 2.5); G.lt = best; }
+
+    /* огонь: левая кнопка мыши / Пробел / кнопка на телефоне */
+    const fire = dropReq || K('Space');
+    if (!pvo) {
+      if (G.reload > 0) { G.reload -= dt; if (G.reload <= 0) G.ammo = 30; }
+      else if (G.ammo <= 0 || (K('KeyR') && G.ammo < 30)) G.reload = 1.4;
+      if (fire && G.fcd <= 0 && G.reload <= 0 && G.ammo > 0) {
+        G.fcd = .12; G.ammo--; G.mf = .06;
+        const yw = G.yaw + rn(-.006, .006), pt = G.pitch + rn(-.006, .006);
+        const dir = [Math.sin(yw) * Math.cos(pt), Math.sin(pt), Math.cos(yw) * Math.cos(pt)];
+        let bt = 160, bd = null;
+        for (const d of G.drones) {
+          const rx = d.x - G.x, ry = d.y - G.y, rz = d.z - G.z, t = rx * dir[0] + ry * dir[1] + rz * dir[2];
+          if (t < 0 || t > bt) continue;
+          if (Math.hypot(rx - dir[0] * t, ry - dir[1] * t, rz - dir[2] * t) < 1.3 * d.s) { bt = t; bd = d; }
+        }
+        if (!bd && G.lock >= 1 && G.lt) bd = G.lt;
+        const sa = [G.x + dir[0] * 1.5 + Math.cos(G.yaw) * .3, G.y - .35, G.z + dir[2] * 1.5 - Math.sin(G.yaw) * .3];
+        let eb = bd ? [bd.x, bd.y, bd.z] : [G.x + dir[0] * bt, G.y + dir[1] * bt, G.z + dir[2] * bt];
+        const bl = blocked(sa, eb); if (bl) { eb = bl; bd = null; }               // деревья держат пули
+        if (bd) bd.hp--;
+        G.shots.push({ a: sa, b: eb, t: 0, me: 1 });
+      }
+    } else if (fire && G.fcd <= 0 && G.lock >= 1 && G.lt && G.lt.hp > 0) {   // ПВО: ракета только по захваченной цели
+      G.miss.push({ x: G.x, y: G.y - .5, z: G.z, vx: 0, vy: 20, vz: 0, tg: G.lt, t: 0 }); G.fcd = 1.4; G.mf = .12; G.lock = 0;
+    }
+    for (const m of G.miss) {
+      m.t += dt; const d = m.tg;
+      if (d.hp > 0) {
+        const dx = d.x - m.x, dy = d.y - m.y, dz = d.z - m.z, L = Math.hypot(dx, dy, dz) || 1, k = Math.min(1, 5 * dt);
+        m.vx += (dx / L * 120 - m.vx) * k; m.vy += (dy / L * 120 - m.vy) * k; m.vz += (dz / L * 120 - m.vz) * k;
+        if (L < 3.5) { d.hp -= 3; m.done = 1; G.fx.push({ x: m.x, y: m.y, z: m.z, r: 5, t: 0 }); }
+      } else { m.done = 1; G.fx.push({ x: m.x, y: m.y, z: m.z, r: 4, t: 0 }); }
+      m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt;
+      G.parts.push({ k: 'smoke', sz: .3, x: m.x, y: m.y, z: m.z, vx: 0, vy: .5, t: 0, life: .8 });
+      if (m.t > 6) m.done = 1;
+    }
+    G.miss = G.miss.filter(m => !m.done);
+
+    for (const d of G.drones) if (d.hp <= 0) {
+      G.fx.push({ x: d.x, y: d.y, z: d.z, r: 6 * d.s, t: 0 });
+      for (let i = 0; i < 6; i++) G.parts.push({ k: 'smoke', x: d.x, y: d.y, z: d.z, vx: rn(-2, 2), vy: rn(1, 3), t: 0, life: rn(1.5, 2.5) });
+      if (!d.hit) G.kills++;
+    }
+    G.drones = G.drones.filter(d => d.hp > 0);
+
+    const fs = G.sol.filter(o => o.alive && o.friend).length, fv = G.veh.filter(v => v.alive && v.friend).length;
+    hud.innerHTML = `Здоровье: ${'●'.repeat(Math.max(0, G.hp))}<br>` +
+      (pvo ? `Ракета: ${G.fcd > 0 ? 'перезарядка…' : 'готова'}` : `Патроны: ${G.reload > 0 ? 'перезарядка…' : G.ammo + '/30'}`) +
+      `<br>Волна: ${G.wave} · Сбито: ${G.kills}<br>Свои: солдаты ${fs}, техника ${fv}` +
+      (aimMouse() && document.pointerLockElement !== gc ? '<br>Клик по экрану — захват мыши' : '');
+  }
+
+  /* помехи */
+  const nz = document.createElement('canvas'); nz.width = 160; nz.height = 90;
+  const nzc = nz.getContext('2d'), nzd = nzc.createImageData(160, 90);
+  function noise(I) {
+    const d = nzd.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = d[i + 1] = d[i + 2] = Math.random() * 255; d[i + 3] = 255; }
+    nzc.putImageData(nzd, 0, 0);
+    g.globalAlpha = Math.min(.3, I * .5); g.drawImage(nz, 0, 0, GW, GH); g.globalAlpha = 1;
+    if (Math.random() < .12 + I) { const y = Math.random() * GH, h = rn(4, 30); g.drawImage(gc, 0, y, GW, h, rn(-30, 30) * I * 3, y, GW, h); }
+    g.fillStyle = 'rgba(255,255,255,.12)';
+    for (let i = 0; i < I * 6; i++) g.fillRect(0, Math.random() * GH, GW, rn(1, 3));
+  }
+  /* снаряд у камеры (псевдо-3D: цилиндр с торцом, конус, оперение) */
+  function shell(x, y, s, rot, pal) {
+    const w = s * .42, h = s * 1.7;
+    g.save(); g.translate(x, y); g.rotate(rot);
+    let gr = g.createLinearGradient(-w, 0, w, 0);
+    gr.addColorStop(0, pal[0]); gr.addColorStop(.35, pal[2]); gr.addColorStop(.7, pal[1]); gr.addColorStop(1, pal[0]);
+    g.fillStyle = gr;
+    g.beginPath(); g.moveTo(-w, 0); g.lineTo(-w, -h); g.lineTo(w, -h); g.lineTo(w, 0); g.ellipse(0, 0, w, w * .35, 0, 0, Math.PI); g.fill();
+    g.beginPath(); g.moveTo(-w, -h); g.quadraticCurveTo(-w * .8, -h - s * .5, 0, -h - s * .9); g.quadraticCurveTo(w * .8, -h - s * .5, w, -h); g.fill();
+    g.strokeStyle = pal[0]; g.lineWidth = s * .07;
+    for (const yy of [.3, .75]) { g.beginPath(); g.ellipse(0, -h * yy, w, w * .3, 0, 0, Math.PI); g.stroke(); }
+    g.fillStyle = pal[0]; g.beginPath(); g.ellipse(0, 0, w, w * .35, 0, 0, 7); g.fill();
+    g.fillStyle = pal[1]; g.beginPath(); g.ellipse(0, 0, w * .4, w * .14, 0, 0, 7); g.fill();
+    g.fillStyle = pal[0];
+    for (const m of [-1, 1]) { g.beginPath(); g.moveTo(m * w, -h * .25); g.lineTo(m * w * 1.9, s * .05); g.lineTo(m * w, s * .02); g.fill(); }
+    g.restore();
+  }
+  function munition() {
+    const t = performance.now() / 500, sw = Math.sin(t) * .03;
+    if (G.T === 'fpv') shell(GW / 2, GH + GH * .02, GH * .09, sw, ['#1c4d1f', '#5fcf55', '#9be88f']);
+    else if (G.T === 'rocket') shell(GW / 2, GH + GH * .1, GH * .16, sw, ['#050505', '#3a3a3a', '#5a5a5a']);
+    else if (G.cd <= 0) shell(GW / 2, GH + GH * .06, GH * .13, sw, ['#050505', '#3a3a3a', '#5a5a5a']);
+  }
+  function rifle() {
+    const w = GW, h = GH, kick = G.mf > 0 ? 10 : 0;
+    g.save(); g.translate(w * .62, h);
+    g.fillStyle = '#1b1b1b'; g.beginPath(); g.moveTo(-w * .04, 0); g.lineTo(-w * .015, -h * .3 - kick); g.lineTo(w * .015, -h * .3 - kick); g.lineTo(w * .07, 0); g.fill();
+    g.fillStyle = '#2c2c2c'; g.fillRect(-w * .007, -h * .56 - kick, w * .014, h * .27);
+    g.fillStyle = '#111'; g.fillRect(-w * .003, -h * .6 - kick, w * .006, h * .05);
+    if (G.mf > 0) { g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(0, -h * .6 - kick, w * .018, 0, 7); g.fill(); }
+    g.restore();
+  }
+
+  function pvoGun() {
+    const w = GW, h = GH, k = G.mf > 0 ? 12 : 0;
+    g.strokeStyle = '#2c3a26'; g.lineWidth = 16; g.beginPath(); g.arc(w / 2, h * 1.2, h * .6, Math.PI * 1.08, Math.PI * 1.92); g.stroke();
+    for (const m of [-1, 1]) {
+      g.fillStyle = '#1d241a'; g.beginPath();
+      g.moveTo(w / 2 + m * w * .15, h); g.lineTo(w / 2 + m * w * .21, h); g.lineTo(w / 2 + m * w * .04, h * .6 + k); g.lineTo(w / 2 + m * w * .02, h * .6 + k); g.fill();
+      g.fillStyle = '#0d110c'; g.fillRect(w / 2 + m * w * .03 - w * .008, h * .58 + k, w * .016, h * .05);
+      if (G.mf > 0) { g.fillStyle = '#ffd36a'; g.beginPath(); g.arc(w / 2 + m * w * .03, h * .57 + k, w * .015, 0, 7); g.fill(); }
+    }
+  }
+  const SN = [238, 244, 250];
+  const FACES = [[1, 3, 7, 5, 1, 0, 0], [0, 4, 6, 2, -1, 0, 0], [2, 3, 7, 6, 0, 1, 0], [0, 1, 5, 4, 0, -1, 0], [4, 5, 7, 6, 0, 0, 1], [0, 2, 3, 1, 0, 0, -1]];
+
+  function render() {
+    const pv = G.pitch + (G.tilt || 0), cs = Math.cos(pv), sn = Math.sin(pv), s = Math.sin(G.yaw), c = Math.cos(G.yaw), cx = GW / 2, cy = GH / 2, fov = GW / 2 / F;
+    const P = (x, y, z) => {
+      const dx = x - G.x, dy = y - G.y, dz = z - G.z, f = dx * s + dz * c, sd = dx * c - dz * s;
+      const d = f * cs + dy * sn, up = -f * sn + dy * cs, e = Math.max(d, .05);
+      return { d, k: F / e, x: cx + sd / e * F, y: cy - up / e * F };
+    };
+    g.save();
+    if (G.roll) { g.translate(cx, cy); g.rotate(-G.roll); g.translate(-cx, -cy); }
+    const hy = cy + Math.tan(pv) * F, H0 = Math.max(0, Math.min(GH, hy));
+    let q = g.createLinearGradient(0, 0, 0, H0); q.addColorStop(0, '#6f859b'); q.addColorStop(1, '#d8dde3');
+    g.fillStyle = q; g.fillRect(-GW, -GH, GW * 3, H0 + GH);
+    q = g.createLinearGradient(0, H0, 0, GH); q.addColorStop(0, '#d3dce8'); q.addColorStop(.3, '#bccadb'); q.addColorStop(1, '#9fb0c5');
+    g.fillStyle = q; g.fillRect(-GW, H0, GW * 3, GH * 2);
+    const poly = (pts, col) => {
+      if (pts.some(p => p.d < .3)) return;
+      g.fillStyle = col; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)); g.fill();
+    };
+    const Q = (x0, z0, x1, z1, col) => poly([P(x0, 0, z0), P(x1, 0, z0), P(x1, 0, z1), P(x0, 0, z1)], col);
+    const LQ = (o, x0, z0, x1, z1, col) => {
+      const co = Math.cos(o.h), si = Math.sin(o.h), pt = (lx, lz) => P(o.x + lx * co + lz * si, 0, o.z - lx * si + lz * co);
+      poly([pt(x0, z0), pt(x1, z0), pt(x1, z1), pt(x0, z1)], col);
+    };
+    const gx = Math.floor(G.x / 20), gz = Math.floor(G.z / 20);
+    for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) if (((gx + i + gz + j) & 1) === 0) Q((gx + i) * 20, (gz + j) * 20, (gx + i + 1) * 20, (gz + j + 1) * 20, 'rgba(70,90,120,.12)');
+    for (let i = -WORLD; i < WORLD; i += 8) {
+      const col = (i / 8 & 1) ? '#7b7f88' : '#747880', tr = 'rgba(35,38,48,.55)', bk = '#e6edf5';
+      if (Math.abs(i - G.z) < 260) { Q(-7, i, 7, i + 8, col); Q(-2.4, i, -1.7, i + 8, tr); Q(1.7, i, 2.4, i + 8, tr); Q(-8.6, i, -7, i + 8, bk); Q(7, i, 8.6, i + 8, bk); }
+      if (Math.abs(i - G.x) < 260) { Q(i, -7, i + 8, 7, col); Q(i, -2.4, i + 8, -1.7, tr); Q(i, 1.7, i + 8, 2.4, tr); Q(i, -8.6, i + 8, -7, bk); Q(i, 7, i + 8, 8.6, bk); }
+    }
+    /* окопы */
+    for (const t of G.trench) {
+      if (Math.hypot(t.x - G.x, t.z - G.z) > 220) continue;
+      const L2 = t.len / 2;
+      for (let z0 = -L2; z0 < L2; z0 += 3) {
+        LQ(t, -2.3, z0, -1.2, z0 + 3, '#e6edf5'); LQ(t, 1.2, z0, 2.3, z0 + 3, '#e6edf5'); LQ(t, -1.2, z0, 1.2, z0 + 3, '#4a5568');
+      }
+    }
+    for (const t of G.tracks) {
+      if (Math.hypot(t.x - G.x, t.z - G.z) > 200) continue;
+      for (let z0 = -t.len; z0 < 0; z0 += 5) for (const sx of [-1.5, 1.5]) LQ(t, sx - .3, z0, sx + .3, z0 + 5, 'rgba(60,66,82,.55)');
+    }
+    for (const f of G.prints) {
+      if (Math.abs(f.x - G.x) > 90 || Math.abs(f.z - G.z) > 90) continue;
+      const co = Math.cos(f.h), si = Math.sin(f.h), pts = [];
+      for (let i = 0; i < 6; i++) { const a = i * 1.047, lx = Math.cos(a) * .13, lz = Math.sin(a) * .28; pts.push(P(f.x + lx * co + lz * si, 0, f.z - lx * si + lz * co)); }
+      poly(pts, 'rgba(70,76,92,.6)');
+    }
+    /* воронки */
+    for (const cr of G.craters) {
+      if (Math.hypot(cr.x - G.x, cr.z - G.z) > 200) continue;
+      for (const [rr, col] of [[1.25, '#5d4a33'], [.9, '#2b2015'], [.55, '#1a130c']]) {
+        const pts = []; for (let i = 0; i < 12; i++) { const a = i * .5236; pts.push(P(cr.x + Math.cos(a) * cr.r * rr, 0, cr.z + Math.sin(a) * cr.r * rr)); }
+        poly(pts, col);
+      }
+    }
+    /* объекты */
+    const L = [];
+    const add = (o, ty, y) => {
+      const dx = o.x - G.x, dz = o.z - G.z, f = dx * s + dz * c, d = f * cs + (y - G.y) * sn;
+      if (d < .5 || d > 230 || Math.abs(dx * c - dz * s) > d * fov * 1.5 + 12) return;
+      L.push([dx * dx + dz * dz, o, ty]);
+    };
+    for (const t of G.trees) add(t, 0, 4);
+    for (const v of G.veh) add(v, 1, 2);
+    for (const o of G.sol) if (o.alive) add(o, 2, 1);
+    for (const d of G.drones) add(d, 3, d.y);
+    for (const d of G.drifts) add(d, 4, 0);
+    L.sort((a, b) => b[0] - a[0]);
+
+    function box(cx_, cy_, cz_, hx, hy_, hz, ph, col) {
+      const co = Math.cos(ph), si = Math.sin(ph), V = [];
+      for (let i = 0; i < 8; i++) {
+        const lx = i & 1 ? hx : -hx, ly = i & 2 ? hy_ : -hy_, lz = i & 4 ? hz : -hz;
+        V.push(P(cx_ + lx * co + lz * si, cy_ + ly, cz_ - lx * si + lz * co));
+      }
+      if (V.some(p => p.d < .3)) return;
+      for (const [a, b, e, d, nx, ny, nz_] of FACES) {
+        const wx = nx * co + nz_ * si, wy = ny, wz = -nx * si + nz_ * co, h = Math.abs(nx) * hx + Math.abs(ny) * hy_ + Math.abs(nz_) * hz;
+        if (wx * (G.x - cx_ - wx * h) + wy * (G.y - cy_ - wy * h) + wz * (G.z - cz_ - wz * h) <= 0) continue;
+        const sh = .4 + .6 * Math.max(0, (wx * .5 + wy * .8 + wz * .35) / 1.006);
+        g.fillStyle = `rgb(${col[0] * sh | 0},${col[1] * sh | 0},${col[2] * sh | 0})`;
+        g.beginPath(); g.moveTo(V[a].x, V[a].y); g.lineTo(V[b].x, V[b].y); g.lineTo(V[e].x, V[e].y); g.lineTo(V[d].x, V[d].y); g.fill();
+      }
+    }
+    const part = (o, lx, ly, lz, hx, hy_, hz, col, sq) => {
+      const co = Math.cos(o.h), si = Math.sin(o.h), m = sq || 1;
+      box(o.x + lx * co + lz * si, ly * m, o.z - lx * si + lz * co, hx, hy_ * m, hz, o.h, col);
+    };
+
+    function cone(Tw, y0, y1, r, col) {                  // 6-гранный конус (3D)
+      const ap = Tw(0, y1, 0), ring = [];
+      for (let j = 0; j < 6; j++) { const a = j * 1.0472; ring.push(Tw(Math.cos(a) * r, y0, Math.sin(a) * r)); }
+      const pa = P(ap[0], ap[1], ap[2]), pr = ring.map(q => P(q[0], q[1], q[2]));
+      if (pa.d < .3 || pr.some(q => q.d < .3)) return;
+      for (let j = 0; j < 6; j++) {
+        const r1 = ring[j], r2 = ring[(j + 1) % 6];
+        const e1 = [r1[0] - ap[0], r1[1] - ap[1], r1[2] - ap[2]], e2 = [r2[0] - ap[0], r2[1] - ap[1], r2[2] - ap[2]];
+        let n = [e2[1] * e1[2] - e2[2] * e1[1], e2[2] * e1[0] - e2[0] * e1[2], e2[0] * e1[1] - e2[1] * e1[0]];
+        const l = Math.hypot(n[0], n[1], n[2]) || 1; n = [n[0] / l, n[1] / l, n[2] / l];
+        const fx = (ap[0] + r1[0] + r2[0]) / 3, fy = (ap[1] + r1[1] + r2[1]) / 3, fz = (ap[2] + r1[2] + r2[2]) / 3;
+        if (n[0] * (G.x - fx) + n[1] * (G.y - fy) + n[2] * (G.z - fz) <= 0) continue;
+        const sh = .45 + .55 * Math.max(0, n[0] * .5 + n[1] * .8 + n[2] * .35);
+        g.fillStyle = `rgb(${col[0] * sh | 0},${col[1] * sh | 0},${col[2] * sh | 0})`;
+        g.beginPath(); g.moveTo(pa.x, pa.y); g.lineTo(pr[j].x, pr[j].y); g.lineTo(pr[(j + 1) % 6].x, pr[(j + 1) % 6].y); g.fill();
+      }
+    }
+    function tree3(o) {                                   // 3D дерево: ствол + три яруса со снегом, умеет падать
+      const ph = o.fall ? (1 - Math.pow(1 - o.fp, 2)) * 1.5708 : 0, cph = Math.cos(ph), sph = Math.sin(ph), dx = Math.sin(o.fa || 0), dz = Math.cos(o.fa || 0);
+      const Tw = (lx, ly, lz) => {
+        if (!ph) return [o.x + lx, ly, o.z + lz];
+        const u = lx * dx + lz * dz, v = -lx * dz + lz * dx, u2 = u * cph + ly * sph, y2 = Math.max(0, -u * sph + ly * cph);
+        return [o.x + dx * u2 - dz * v, y2, o.z + dz * u2 + dx * v];
+      };
+      const h = o.h, TC = [[28, 58, 31], [36, 74, 40], [23, 48, 26]][o.c];
+      cone(Tw, 0, h * .4, .35, [70, 48, 30]);
+      for (let i = 0; i < 3; i++) {
+        const y0 = h * (.2 + .2 * i), y1 = h * (.62 + .19 * i), r = h * (.3 - .065 * i);
+        cone(Tw, y0, y1, r, TC);
+        cone(Tw, y1 - (y1 - y0) * .5, y1 + .02, r * .55, SN);
+      }
+    }
+    for (const [d2, o, ty] of L) {
+      g.globalAlpha = 1 - Math.min(.7, Math.max(0, (Math.sqrt(d2) - 60) / 220));
+      if (ty === 0) {
+        const b0 = P(o.x, 0, o.z);
+        if (b0.d < .3) continue;
+        if (!o.fall) { g.fillStyle = 'rgba(232,239,247,.95)'; g.beginPath(); g.ellipse(b0.x, b0.y, o.h * .3 * b0.k, o.h * .07 * b0.k, 0, 0, 7); g.fill(); }   // сугроб у ствола
+        if (!o.fall && d2 > 16900) {                      // далеко: упрощённое дерево
+          const b1 = P(o.x, o.h * .22, o.z), TC = ['#1c3a1f', '#244a28', '#17301a'][o.c];
+          g.strokeStyle = '#2b1d12'; g.lineWidth = Math.max(1, o.h * .07 * b0.k); g.beginPath(); g.moveTo(b0.x, b0.y); g.lineTo(b1.x, b1.y); g.stroke();
+          for (let i = 0; i < 3; i++) {
+            const tp = P(o.x, o.h * (1 - .22 * i), o.z), bt = P(o.x, o.h * (.55 - .17 * i), o.z), w = o.h * .34 * (.6 + .2 * i) * bt.k;
+            if (tp.d < .3 || bt.d < .3) continue;
+            g.fillStyle = TC; g.beginPath(); g.moveTo(tp.x, tp.y); g.lineTo(bt.x - w, bt.y); g.lineTo(bt.x + w, bt.y); g.fill();
+            g.fillStyle = 'rgba(238,244,250,.95)'; const cy2 = tp.y + (bt.y - tp.y) * .55;
+            g.beginPath(); g.moveTo(tp.x, tp.y); g.lineTo(tp.x - w * .55, cy2); g.lineTo(tp.x + w * .55, cy2); g.fill();
+          }
+        } else tree3(o);
+      } else if (ty === 1) {
+        const a = o.alive, sq = a ? 1 : .55, G1 = a ? [60, 78, 48] : [30, 30, 28], G2 = a ? [76, 96, 60] : [36, 36, 32], D = a ? [30, 32, 26] : [16, 16, 14];
+        if (o.t) {
+          part(o, -1.55, .7, 0, .4, .7, 3.5, D, sq); part(o, 1.55, .7, 0, .4, .7, 3.5, D, sq); part(o, 0, 1.1, 0, 1.3, .55, 3.2, G1, sq);
+          part(o, 0, 2, -.4, 1, .5, 1.4, G2, sq); part(o, 0, 2.1, 2.4, .18, .18, 2, D, sq);
+          if (a) { part(o, 0, 1.72, 0, 1.25, .07, 3.1, SN); part(o, 0, 2.57, -.4, .95, .07, 1.3, SN); }
+        } else {
+          part(o, 0, .9, 0, 1.3, .4, 3.4, D, sq); part(o, 0, 2.4, -.9, 1.4, 1.1, 2.4, G2, sq); part(o, 0, 1.9, 2.5, 1.3, .9, 1, G1, sq);
+          for (const m of [-1, 1]) for (const z of [-2, 1.8]) part(o, m * 1.45, .6, z, .3, .6, .6, D, sq);
+          if (a) { part(o, 0, 3.57, -.9, 1.35, .07, 2.3, SN); part(o, 0, 2.87, 2.5, 1.25, .07, .95, SN); }
+        }
+        if (!a) for (let i = 0; i < 3; i++) {
+          const p = P(o.x + rn(-1.2, 1.2), 1.8, o.z + rn(-1.5, 1.5));
+          if (p.d > .3) { g.fillStyle = `rgba(255,${60 + Math.random() * 130 | 0},10,.85)`; g.beginPath(); g.arc(p.x, p.y - Math.random() * p.k, rn(.6, 1.4) * p.k, 0, 7); g.fill(); }
+        }
+      } else if (ty === 2) {
+        const co = o.friend ? [60, 80, 110] : [76, 88, 54], dk = [40, 46, 32];
+        const w = o.run ? Math.sin(performance.now() / 110 + o.x) : 0;
+        part(o, -.13, .42, w * .3, .12, .42, .13, dk); part(o, .13, .42, -w * .3, .12, .42, .13, dk);       // ноги
+        part(o, 0, 1.2, 0, .3, .42, .18, co); part(o, 0, 1.25, -.28, .22, .3, .1, dk);            // торс, рюкзак
+        part(o, -.38, 1.2, .1, .08, .35, .1, co); part(o, .38, 1.2, .2, .08, .1, .3, co);        // руки
+        part(o, 0, 1.82, 0, .15, .16, .15, [200, 170, 140]); part(o, 0, 2.0, 0, .19, .08, .19, [58, 66, 44]); // голова, каска
+        part(o, .2, 1.2, .55, .05, .06, .5, [20, 20, 20]);                                        // автомат
+      } else if (ty === 4) {                              // сугроб
+        const ring = (r, y) => { const pts = []; for (let i = 0; i < 12; i++) { const a = i * .5236; pts.push(P(o.x + Math.cos(a) * r * o.rx, y, o.z + Math.sin(a) * r * o.rz)); } return pts; };
+        poly(ring(1, 0), '#c4d0df'); poly(ring(.62, o.h * .6), '#e3eaf3'); poly(ring(.28, o.h), '#f6f9fc');
+      } else {
+        const m = o.s, co = Math.cos(o.h), si = Math.sin(o.h), sp = performance.now() / 30;
+        box(o.x, o.y, o.z, .45 * m, .12 * m, .55 * m, o.h, [34, 34, 38]);
+        box(o.x, o.y + .05, o.z, 1.0 * m, .04 * m, .08 * m, o.h + .785, [20, 20, 20]);
+        box(o.x, o.y + .05, o.z, 1.0 * m, .04 * m, .08 * m, o.h - .785, [20, 20, 20]);
+        box(o.x, o.y - .25 * m, o.z, .12 * m, .12 * m, .3 * m, o.h, [60, 150, 60]);
+        let i = 0;
+        for (const a of [-.7, .7]) for (const b of [-.7, .7]) box(o.x + (a * co + b * si) * m, o.y + .16 * m, o.z + (-a * si + b * co) * m, .38 * m, .015, .06 * m, sp + i++, [12, 12, 12]);
+      }
+    }
+    g.globalAlpha = 1;
+    /* частицы: земля, дым */
+    for (const p of G.parts) {
+      const pp = P(p.x, p.y, p.z); if (pp.d < .5) continue;
+      const age = p.t / p.life;
+      if (p.k === 'dirt') { g.fillStyle = ['#5a4630', '#3d2e1e', '#6e5a3c'][p.c]; g.beginPath(); g.arc(pp.x, pp.y, Math.max(1.5, .3 * pp.k), 0, 7); g.fill(); }
+      else { g.globalAlpha = .38 * (1 - age); g.fillStyle = '#2a2a2a'; g.beginPath(); g.arc(pp.x, pp.y, (.8 + age * 3.2) * (p.sz || 1) * pp.k, 0, 7); g.fill(); g.globalAlpha = 1; }
+    }
+    g.fillStyle = 'rgba(255,255,255,.85)';                // снегопад
+    for (const f of G.flk) { const p = P(f.x, f.y, f.z); if (p.d > .5 && p.d < 60) { g.beginPath(); g.arc(p.x, p.y, Math.max(1, .05 * p.k), 0, 7); g.fill(); } }
+    for (const m of G.miss) { const p = P(m.x, m.y, m.z); if (p.d > .5) { g.fillStyle = '#fff'; g.beginPath(); g.arc(p.x, p.y, Math.max(2.5, .5 * p.k), 0, 7); g.fill(); } }
+    /* бомбы */
+    for (const b of G.bombs) { const p = P(b.x, b.y, b.z); if (p.d > .3) { g.fillStyle = '#111'; g.beginPath(); g.arc(p.x, p.y, Math.max(2, .5 * p.k), 0, 7); g.fill(); } }
+    /* взрывы */
+    for (const e of G.fx) {
+      const p = P(e.x, e.y, e.z); if (p.d < .8) continue;
+      const r = e.t / 1.2, R = e.r * p.k * (.25 + .75 * Math.min(1, r * 2)) * .8;
+      g.globalAlpha = Math.max(0, 1 - r);
+      const gr = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, R);
+      gr.addColorStop(0, '#fff6c0'); gr.addColorStop(.4, '#ff9a1f'); gr.addColorStop(1, 'rgba(80,30,10,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.fill();
+    }
+    g.globalAlpha = 1;
+    /* трассеры: зелёные у врагов, жёлтые у вас */
+    g.lineCap = 'round';
+    for (const b of G.shots) {
+      const f = t => b.a.map((v, i) => v + (b.b[i] - v) * (t < 0 ? 0 : Math.min(1, t)));
+      const p = P(...f(b.t)), r = P(...f(b.t - (b.me ? .3 : .12)));
+      g.strokeStyle = (b.me || b.fr) ? '#ffe27a' : '#58ff6a'; g.lineWidth = Math.max(2, .18 * p.k); g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(r.x, r.y); g.stroke();
+    }
+    g.restore();
+    if (G.wf > 0) { g.fillStyle = `rgba(255,255,255,${Math.min(1, G.wf * 1.4)})`; g.fillRect(0, 0, GW, GH); }
+    if (G.flash > 0) { g.fillStyle = `rgba(255,0,0,${G.flash})`; g.fillRect(0, 0, GW, GH); }
+    g.strokeStyle = 'rgba(255,255,255,.7)'; g.lineWidth = 2;
+    if (G.mode === 1) {
+      g.strokeRect(cx - 12, cy - 12, 24, 24);
+      munition();
+      if (!G.nonoise) noise(.06 + Math.min(.55, Math.hypot(G.x, G.z + 420) / 800) + Math.max(0, G.flash) * 1.2);
+    } else {
+      if (G.wp !== 'pvo') { g.beginPath(); g.moveTo(cx - 10, cy); g.lineTo(cx + 10, cy); g.moveTo(cx, cy - 10); g.lineTo(cx, cy + 10); g.stroke(); rifle(); }
+      else {
+      const half = GH * .07, lk = G.lock || 0, ok = lk >= 1, col = ok ? '#ff4040' : 'rgba(255,255,255,.9)';
+      if (G.lt && G.lt.hp > 0) { const t = P(G.lt.x, G.lt.y, G.lt.z), z = Math.max(14, 1.6 * t.k); if (t.d > .5) { g.strokeStyle = ok ? '#ff4040' : '#ffd36a'; g.lineWidth = 2; g.strokeRect(t.x - z, t.y - z, z * 2, z * 2); } }
+      g.strokeStyle = col; g.lineWidth = 3; g.strokeRect(cx - half, cy - half, half * 2, half * 2);
+      g.fillStyle = col; g.fillRect(cx - 1.5, cy - 1.5, 3, 3);
+      g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(cx - half, cy + half + 10, half * 2, 9);
+      g.fillStyle = ok ? '#ff4040' : '#ffd36a'; g.fillRect(cx - half, cy + half + 10, half * 2 * lk, 9);
+      if (ok) { g.font = 'bold 16px sans-serif'; g.textAlign = 'center'; g.fillText(G.wp === 'pvo' ? 'ЗАХВАТ — ОГОНЬ!' : 'ЦЕЛЬ ЗАХВАЧЕНА', cx, cy + half + 38); }
+      pvoGun(); }
+    }
+  }
+</script>
+</body>
+</html>
